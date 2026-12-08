@@ -95,7 +95,12 @@ export default function EmployeeLogin() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+        <form
+          action="/api/auth/login"
+          method="post"
+          onSubmit={handleSubmit}
+          className="mt-8 space-y-5"
+        >
           <div>
             <label
               htmlFor="employee-email"

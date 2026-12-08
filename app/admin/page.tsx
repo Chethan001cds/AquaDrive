@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { loginUser } from "../../lib/auth";
+import { loginAdmin, getCurrentUser, logoutUser } from "../../lib/auth";
 
 export default function AdminLogin() {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -13,6 +14,36 @@ export default function AdminLogin() {
     email: "",
     password: "",
   });
+
+  useEffect(() => {
+    setMounted(true);
+
+    // Strip any credentials or stray query parameters from the URL bar
+    if (typeof window !== "undefined" && window.location.search) {
+      const params = new URLSearchParams(window.location.search);
+      const urlError = params.get("error");
+      if (urlError) {
+        setErrorMessage(urlError);
+      }
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
+    async function checkSession() {
+      try {
+        const currentUser = await getCurrentUser();
+        if (currentUser) {
+          if (currentUser.role === "admin") {
+            router.replace("/admin/dashboard");
+            return;
+          }
+          await logoutUser();
+        }
+      } catch (err) {
+        console.error("Admin session check error:", err);
+      }
+    }
+    checkSession();
+  }, [router]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -26,21 +57,22 @@ export default function AdminLogin() {
     setErrorMessage("");
 
     try {
-      const result = await loginUser(form.email, form.password);
+      const result = await loginAdmin(form.email, form.password);
 
       if (!result.success) {
-        setErrorMessage(result.error || "Login failed");
+        setErrorMessage(result.error || "Invalid email or password");
         return;
       }
 
       // Check if user is admin
       if (result.user?.role !== "admin") {
+        await logoutUser();
         setErrorMessage("Access denied. Admin credentials required.");
         return;
       }
 
       // Redirect to admin dashboard
-      router.push("/admin/dashboard");
+      router.replace("/admin/dashboard");
     } catch (err) {
       console.error("Admin login error:", err);
       setErrorMessage("Something went wrong. Please try again.");
@@ -63,7 +95,13 @@ export default function AdminLogin() {
             <p className="mt-1 text-sm text-gray-500">AquaDrive Management System</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5" autoComplete="off">
+          <form
+            action="/api/admin/login"
+            method="post"
+            onSubmit={handleSubmit}
+            className="space-y-5"
+            autoComplete="off"
+          >
             <div>
               <label
                 htmlFor="admin-email"
@@ -77,9 +115,16 @@ export default function AdminLogin() {
                 name="email"
                 value={form.email}
                 onChange={handleChange}
+                onBlur={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    email: prev.email.trim().toLowerCase(),
+                  }))
+                }
                 required
                 placeholder="admin@aquadrive.com"
-                autoComplete="off"
+                autoComplete="username"
+                spellCheck={false}
                 disabled={submitting}
                 className="w-full rounded-xl border border-gray-300 px-4 py-3 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500 transition"
               />
@@ -114,7 +159,7 @@ export default function AdminLogin() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={!mounted || submitting}
               className="w-full rounded-xl bg-blue-600 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition"
             >
               {submitting ? (

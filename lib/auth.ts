@@ -83,29 +83,49 @@ export async function registerCustomer(data: {
 }
 
 /**
- * Login user via Supabase Auth.
+ * Shared client helper to sign in via an HTTP POST auth endpoint and hydrate the Supabase client session.
  */
-export async function loginUser(
+async function postLogin(
+  endpoint: string,
   email: string,
   password: string
 ): Promise<AuthResponse> {
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: email.toLowerCase(),
-      password: password,
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+      }),
     });
 
-    if (error) {
-      return { success: false, error: "Invalid email or password" };
+    const payload = await res.json().catch(() => null);
+
+    if (!res.ok || !payload?.success) {
+      return {
+        success: false,
+        error: payload?.error || "Invalid email or password",
+      };
     }
 
-    if (!data.user) {
-      return { success: false, error: "Login failed" };
+    if (payload.session?.access_token && payload.session?.refresh_token) {
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: payload.session.access_token,
+        refresh_token: payload.session.refresh_token,
+      });
+
+      if (sessionError) {
+        return {
+          success: false,
+          error: sessionError.message || "Failed to initialize session",
+        };
+      }
     }
 
     return {
       success: true,
-      user: buildUser(data.user),
+      user: payload.user,
     };
   } catch (error) {
     console.error("Login error:", error);
@@ -114,6 +134,26 @@ export async function loginUser(
       error: "An unexpected error occurred during login",
     };
   }
+}
+
+/**
+ * Login user via HTTP POST /api/auth/login -> Supabase Auth.
+ */
+export async function loginUser(
+  email: string,
+  password: string
+): Promise<AuthResponse> {
+  return postLogin("/api/auth/login", email, password);
+}
+
+/**
+ * Login admin via HTTP POST /api/admin/login (enforces admin role server-side).
+ */
+export async function loginAdmin(
+  email: string,
+  password: string
+): Promise<AuthResponse> {
+  return postLogin("/api/admin/login", email, password);
 }
 
 /**

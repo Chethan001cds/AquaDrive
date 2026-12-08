@@ -222,8 +222,10 @@ function LoginForm() {
             </span>
           </div>
 
-          {/* Form — autoComplete="off" prevents browser from prefilling */}
+          {/* Form — method="post" prevents credentials from ever appearing in URL */}
           <form
+            action="/api/auth/login"
+            method="post"
             onSubmit={handleSubmit}
             className="space-y-5"
             autoComplete="off"
